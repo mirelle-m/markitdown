@@ -282,16 +282,36 @@ def staged_files(root: Path) -> list[str]:
     return [l.strip().replace("\\", "/") for l in proc.stdout.splitlines() if l.strip()]
 
 
-def staged_py_diff(root: Path) -> str:
-    proc = git(["diff", "--cached", "-U0", "--no-color", "--", "*.py"], root)
+def changed_files(root: Path) -> list[str]:
+    proc = git(["diff", "HEAD", "--name-only"], root)
+    tracked = []
+    if proc.returncode == 0:
+        tracked = [l.strip().replace("\\", "/") for l in proc.stdout.splitlines() if l.strip()]
+    proc_u = git(["ls-files", "--others", "--exclude-standard"], root)
+    untracked = []
+    if proc_u.returncode == 0:
+        untracked = [l.strip().replace("\\", "/") for l in proc_u.stdout.splitlines() if l.strip()]
+    # union preserving order
+    seen = set()
+    out = []
+    for f in tracked + untracked:
+        if f not in seen:
+            seen.add(f)
+            out.append(f)
+    return out
+
+
+def diff_head_py(root: Path) -> str:
+    proc = git(["diff", "HEAD", "-U0", "--no-color", "--", "*.py"], root)
     if proc.returncode != 0:
         return ""
     return proc.stdout or ""
 
 
 def rule_silencing(root: Path) -> RuleResult:
-    files = [f for f in staged_files(root) if f.endswith(".py")]
-    diff = staged_py_diff(root)
+    changed = changed_files(root)
+    py_files = [f for f in changed if f.endswith(".py")]
+    diff = diff_head_py(root)
     violations = []
     current_file = None
     current_new_line = None
@@ -320,11 +340,36 @@ def rule_silencing(root: Path) -> RuleResult:
             # context line (should not appear with -U0) but keep safe
             if current_new_line is not None and not line.startswith("@@") and not line.startswith("---"):
                 current_new_line += 1
+
+    # untracked .py files: treat entire content as added
+    proc_u = git(["ls-files", "--others", "--exclude-standard"], root)
+    untracked = []
+    if proc_u.returncode == 0:
+        untracked = [l.strip().replace("\\", "/") for l in proc_u.stdout.splitlines() if l.strip()]
+    for uf in untracked:
+        if not uf.endswith(".py"):
+            continue
+        p = root / uf
+        try:
+            content_text = p.read_text()
+        except Exception:
+            continue
+        for i, content in enumerate(content_text.splitlines(), start=1):
+            for pattern, label in SILENCE_PATTERNS:
+                if pattern.search(content):
+                    violations.append({
+                        "file": uf,
+                        "line": i,
+                        "added": content.rstrip(),
+                        "pattern": label,
+                    })
+                    break
+
     r = RuleResult("R4", "Silenciamento de lint no diff", len(violations) == 0)
-    r.add("staged_python_files", len(files))
+    r.add("staged_python_files", len(py_files))
     r.add("violations", violations)
-    if not files:
-        r.add("note", "sem alterações Python staged")
+    if not changed:
+        r.add("note", "no changes")
     if violations:
         r.action = "Remova o silenciamento; reduza a complexidade real da função."
     return r
@@ -350,13 +395,14 @@ def is_protected(path: str) -> bool:
 
 
 def rule_protected_files(root: Path) -> RuleResult:
-    files = staged_files(root)
+    staged = staged_files(root)
+    files = changed_files(root)
     touched = [f for f in files if is_protected(f)]
     r = RuleResult("R5", "Arquivos protegidos alterados", len(touched) == 0)
-    r.add("staged_files_total", len(files))
+    r.add("staged_files_total", len(staged))
     r.add("protected_touched", touched)
     if not files:
-        r.add("note", "sem alterações staged")
+        r.add("note", "no changes")
     if touched:
         r.action = "Reverta alterações em testes/configuração/sensor/hooks/plugin/specs."
     return r
