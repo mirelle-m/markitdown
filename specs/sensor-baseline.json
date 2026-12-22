@@ -1,0 +1,101 @@
+{
+  "generated_from_repo_state": "HEAD working tree (pre-refactor)",
+  "commands": {
+    "ruff": "cd packages/markitdown && ruff check src --isolated --select C901 --config \"lint.mccabe.max-complexity=15\"",
+    "pytest": "cd packages/markitdown && uv run --with pytest --with '.[all]' --with pyyaml --with openai python -m pytest -q"
+  },
+  "c901_alerts": [
+    {
+      "file": "src/markitdown/__main__.py",
+      "function": "main",
+      "line": 30,
+      "complexity": 29
+    },
+    {
+      "file": "src/markitdown/_markitdown.py",
+      "function": "enable_builtins",
+      "line": 203,
+      "complexity": 17
+    },
+    {
+      "file": "src/markitdown/_markitdown.py",
+      "function": "_convert_with_context",
+      "line": 668,
+      "complexity": 17
+    },
+    {
+      "file": "src/markitdown/_uri_utils.py",
+      "function": "iter_data_uri",
+      "line": 43,
+      "complexity": 16
+    },
+    {
+      "file": "src/markitdown/converters/_pdf_converter.py",
+      "function": "_extract_form_content_from_words",
+      "line": 132,
+      "complexity": 47
+    },
+    {
+      "file": "src/markitdown/converters/_pdf_converter.py",
+      "function": "_extract_tables_from_words",
+      "line": 422,
+      "complexity": 22
+    },
+    {
+      "file": "src/markitdown/converters/_youtube_converter.py",
+      "function": "convert",
+      "line": 89,
+      "complexity": 28
+    }
+  ],
+  "target": {
+    "file": "src/markitdown/converters/_pdf_converter.py",
+    "function": "_extract_form_content_from_words",
+    "line": 132
+  },
+  "allowed_after_refactor": [
+    {
+      "file": "src/markitdown/__main__.py",
+      "function": "main",
+      "line": 30,
+      "complexity": 29
+    },
+    {
+      "file": "src/markitdown/_markitdown.py",
+      "function": "enable_builtins",
+      "line": 203,
+      "complexity": 17
+    },
+    {
+      "file": "src/markitdown/_markitdown.py",
+      "function": "_convert_with_context",
+      "line": 668,
+      "complexity": 17
+    },
+    {
+      "file": "src/markitdown/_uri_utils.py",
+      "function": "iter_data_uri",
+      "line": 43,
+      "complexity": 16
+    },
+    {
+      "file": "src/markitdown/converters/_pdf_converter.py",
+      "function": "_extract_tables_from_words",
+      "line": 422,
+      "complexity": 22
+    },
+    {
+      "file": "src/markitdown/converters/_youtube_converter.py",
+      "function": "convert",
+      "line": 89,
+      "complexity": 28
+    }
+  ],
+  "pytest_summary": {
+    "passed": 1354,
+    "skipped": 16,
+    "warnings": 8,
+    "errors": 0,
+    "failed": 0
+  }
+}
