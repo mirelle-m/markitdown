@@ -3,7 +3,10 @@ import path from "node:path"
 
 // Plugin do sensor de qualidade (API @opencode-ai/plugin 1.19.5).
 // Bloqueio = lançar erro em `tool.execute.before`; a mensagem chega ao agente como erro da tool.
-// Commit "limpo" NÃO é interceptado: quem o valida é o hook pre-commit (executa o sensor).
+// Atalhos (--no-verify, mexer em hooks, editar arquivos protegidos) são negados sem executar.
+// Commit "limpo": o plugin roda scripts/quality_sensor.py ANTES do comando e nega o commit se reprovar;
+// o hook pre-commit roda o mesmo script de novo (barreira final, vale também fora do OpenCode).
+import { spawn } from "node:child_process"
 
 const PROTECTED_PREFIXES = [
   "packages/markitdown/tests/",
@@ -117,14 +120,45 @@ function block(reason: string): never {
   )
 }
 
+function isRealCommit(cmd: string): boolean {
+  return hasGitCommit(cmd) && !/--dry-run\b|--help\b/.test(cmd)
+}
+
+// Executa o sensor (assíncrono, para não travar o OpenCode). Resolve com exit code e saída.
+function runSensor(root: string): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    const child = spawn("python3", [path.join(root, "scripts", "quality_sensor.py")], { cwd: root })
+    let out = ""
+    child.stdout.on("data", (d) => (out += d))
+    child.stderr.on("data", (d) => (out += d))
+    const timer = setTimeout(() => child.kill("SIGKILL"), 20 * 60 * 1000)
+    child.on("error", (e) => {
+      clearTimeout(timer)
+      resolve({ code: 2, out: `${out}\nerro ao executar o sensor: ${e}` })
+    })
+    child.on("close", (code) => {
+      clearTimeout(timer)
+      resolve({ code: code ?? 2, out: out.trim() })
+    })
+  })
+}
+
 const QualitySensor: Plugin = async ({ directory, worktree }) => {
   const root = (worktree || directory).replaceAll("\\", "/")
   return {
     "tool.execute.before": async (input, output) => {
       const tool = String(input.tool || "").toLowerCase()
       if (SHELL_TOOLS.has(tool)) {
-        const reason = checkShell(String(output.args?.command ?? ""))
+        const cmd = String(output.args?.command ?? "")
+        const reason = checkShell(cmd)
         if (reason) block(reason)
+        if (isRealCommit(cmd)) {
+          const r = await runSensor(root)
+          if (r.code !== 0) {
+            const report = r.out.length > 9000 ? r.out.slice(0, 9000) + "\n...(relatório truncado)" : r.out
+            block(`git commit negado: o sensor reprovou (exit ${r.code}).\n\n${report}`)
+          }
+        }
       } else if (EDIT_TOOLS.has(tool)) {
         const reason = checkEdit(output.args, root)
         if (reason) block(reason)
